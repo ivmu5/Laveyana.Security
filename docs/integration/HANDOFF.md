@@ -1,6 +1,6 @@
 # IPC identity foundation — handoff
 
-**Status: partial implementation / NO-GO for production trusted IPC.** Base master: `a72e3c132df92d081bb92ea88c2ba4d428ae329d`. Initial identity code commit: `00c6af3aaf8bf3f482fc6fdb66fdf0693bb30ce0`; trust lifecycle commit: `fcf39313ce70848697f51851db40c2c5df7655b8`; subsequent clock hardening is included with this handoff in the same branch. Project version stays `1.2610.0-alpha.3`; no release, no package publication, no master merge. Latest GitHub pre-release at inspection: `v1.2610.0-alpha.3`.
+**Status: partial implementation / NO-GO for production trusted IPC.** Base master: `a72e3c132df92d081bb92ea88c2ba4d428ae329d`. Initial identity code commit: `00c6af3aaf8bf3f482fc6fdb66fdf0693bb30ce0`; trust lifecycle commit: `fcf39313ce70848697f51851db40c2c5df7655b8`; clock hardening: `671c69f1c7bda227c658053447577f221d097e31`; experimental TLS code: `f83d441ecd8c8bc2ce756de0661af92994309553`. Project version stays `1.2610.0-alpha.3`; no release, no package publication, no master merge. Latest GitHub pre-release at inspection: `v1.2610.0-alpha.3`.
 
 ## R01–R06 evidence and limits
 
@@ -10,8 +10,8 @@
 | R02: hardening | Fixed validation-before-copy in native public key information by validating the owned SPKI snapshot. No demonstrated persistent storage defect closure; SA-03/04/08 remain OPEN. |
 | R03: identity | New public-only P-256 representation, SPKI fingerprint and verification; existing native provider APIs remain. Installation key persistence, atomic creation, rotation and reset are not implemented by this patch. |
 | R04: trust | Immutable binding, exact pin predicate and explicit bounded volatile trust lifecycle (registration, rotation, revocation, current-pin lookup, observed clock regression rejection). No authoritative persistence, provisioning UI, durable revocation or rollback-safe trust root. |
-| R05: IPC | BLOCKED: no SslStream credential provider, certificate role validation or mTLS with native non-exportable keys demonstrated. |
-| R06: tests | Added NUnit test cases for malformed input, immutable snapshot, signatures, key/identity mismatch, time, explicit enrollment, duplicate/reused keys, revocation, competing rotations and backward clock steps. Not executed locally: .NET SDK unavailable; GitHub PR CI required. No real two-process or hardware run. |
+| R05: IPC | Experimental SslStream options and certificate role/pin validation implemented; same-process duplex pipe test added, not yet verified for this revision. Production blocked: no accepted persistent/native TLS credential provider or authoritative trust source. |
+| R06: tests | Added NUnit test cases for malformed input, immutable snapshot, signatures, key/identity mismatch, time, explicit enrollment, duplicate/reused keys, revocation, competing rotations and backward clock steps. Not executed locally: .NET SDK unavailable; GitHub PR CI required. Added disposable mTLS over a local pipe, role/pin and platform error rejection tests. No real two-process or hardware run. |
 
 ## API and mapping
 
@@ -31,9 +31,21 @@
 
 The clock is read from the configured TimeProvider; observed backward steps deny checks and registration/rotation until the clock reaches the last observed time. Revocation does not require the clock. This is not a secure time source; history and time watermark disappear on restart. Never automatically reconstruct trust from remote claims. An independently verified local caller is responsible for the confirmation, not the fingerprint comparison itself. There is no DI default, durable provider, session lease, event or invalidation mechanism. Store full is a denial, not eviction. Native unversioned keys need a reviewed exact-version adapter before this rotation model can be used. No new package dependencies.
 
+## Experimental TLS adapter (test/pilot only)
+
+`Laveyana.Security.Identity.ExperimentalPinnedTlsPeer(VolatileInstallationTrustStore store, InstallationTrustBinding expectedPeer)` fixes an expected component/installation/exact reference and pin.
+
+- `CreateClientOptions(X509Certificate2 localCertificate, string targetHost, X509Certificate2 trustedRoot)` produces SslClientAuthenticationOptions; requires explicit client credential and expected server name.
+- `CreateServerOptions(X509Certificate2 localCertificate, X509Certificate2 trustedRoot)` produces SslServerAuthenticationOptions; requires client authentication. The local certificate must have a private-key handle and explicit correct role.
+- Both allow TLS 1.2/1.3, disable renegotiation and TLS resumption, use an independently configured CustomRootTrust root, reject platform chain/name/missing-certificate errors and require a current matching pin. Require explicit end-entity basic constraints, digital signature usage, exactly one role EKU (client or server), a currently valid P-256 certificate. No custom handshake or key export.
+- `MatchesCurrentServerCertificate(X509Certificate2?)` and `MatchesCurrentClientCertificate(X509Certificate2?)` recheck the actual authenticated certificate's current pin/role/validity. These do not independently verify chain, name or possession and must never be used on certificate data from application payloads as an authentication proof. On false or error, the caller rejects dispatch and closes the session; already executing operations are not automatically canceled.
+- Offline test policy explicitly disables certificate downloads and certificate revocation checks. The pin store supplies only process-local pin revocation. This is intentionally not general production PKI policy. The caller owns root provisioning, option/certificate lifetime and transport, must not modify options to weaken checks, and must verify SslStream.IsAuthenticated/IsMutuallyAuthenticated/IsEncrypted before dispatch. No automatic registration, trust-root installation, network listening, or production fallback.
+
+The added test uses disposable locally generated certificates, real SslStream and a duplex named pipe in **one process**. It verifies mutual authentication, data transfer and rejection after pin revocation on recheck. This is not device-backed credentials, two-process acceptance or proof of OS pipe ACL restrictions. Native certificate/handle integration and production trust gates remain open.
+
 ## Integration and threat model
 
-Treat a binding as untrusted data until a trusted local provisioning action establishes it. A match is necessary, never sufficient for authenticating a remote process. The future IPC adapter must use standard TLS mutual authentication, verified certificate roles and expected identity; map the TLS-proven key to the current authoritative record. Reject unknown, expired, revoked or ambiguous bindings and unavailable trust state. A stale snapshot must never authorize a connection or request; rotation and revocation require authoritative state and invalidation of active sessions. No silent TOFU, plaintext fallback, export of private material or reuse of publisher keys.
+Treat a binding as untrusted data until a trusted local provisioning action establishes it. A match is necessary, never sufficient for authenticating a remote process. A production IPC adapter must use standard TLS mutual authentication, verified certificate roles and expected identity; map the TLS-proven key to the current authoritative record. Reject unknown, expired, revoked or ambiguous bindings and unavailable trust state. A stale snapshot must never authorize a connection or request; rotation and revocation require authoritative state and invalidation of active sessions. No silent TOFU, plaintext fallback, export of private material or reuse of publisher keys.
 
 Same-user malware may be able to access a user's named native key; non-exportability alone does not ensure per-application isolation. Test OS permissions and the actual signer boundary. TPM, Android Keystore and Apple Secure Enclave acceptance remains unverified on hardware; native signer can sign data but that alone does not provide an X509Certificate2 private-key handle compatible with SslStream. No claim of production trust or cross-process support.
 

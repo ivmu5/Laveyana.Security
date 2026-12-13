@@ -84,7 +84,7 @@ finally
 
 ## Основа локальной IPC-идентичности (экспериментально)
 
-`P256PublicKey` проверяет публичный DER SPKI и предоставляет SHA-256 fingerprint; `InstallationTrustBinding` сравнивает снимок явно provisioned pin. Явно создаваемый `VolatileInstallationTrustStore` поддерживает ограниченную регистрацию, ротацию и отзыв в памяти процесса для тестов/пилотов. Эти API не удостоверяют личность процесса и не предоставляют production trust store или TLS credential provider. См. [передачу интеграторам IPC](docs/integration/HANDOFF.ru.md). Phase 27 остаётся NO-GO.
+`P256PublicKey` проверяет публичный DER SPKI и предоставляет SHA-256 fingerprint; `InstallationTrustBinding` сравнивает снимок явно provisioned pin. Явно создаваемый `VolatileInstallationTrustStore` поддерживает ограниченную регистрацию, ротацию и отзыв в памяти процесса для тестов/пилотов. `ExperimentalPinnedTlsPeer` дополнительно создаёт стандартные SslStream options для одноразовых явно provisioned тестовых сертификатов и проверяет актуальные pin. Production trust store и нативный TLS credential provider отсутствуют. См. [передачу интеграторам IPC](docs/integration/HANDOFF.ru.md). Phase 27 остаётся NO-GO.
 
 ## Проверки
 

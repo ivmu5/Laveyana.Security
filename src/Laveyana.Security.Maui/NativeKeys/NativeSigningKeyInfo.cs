@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using Laveyana.Security.Abstractions.Capabilities;
 using Laveyana.Security.Abstractions.Identifiers;
 
 namespace Laveyana.Security.Maui.NativeKeys;
@@ -6,9 +6,6 @@ namespace Laveyana.Security.Maui.NativeKeys;
 /// <summary>Public information for a device-bound ECDSA NIST P-256 signing key.</summary>
 public sealed class NativeSigningKeyInfo
 {
-    private const string NistP256Oid = "1.2.840.10045.3.1.7";
-    private readonly byte[] _subjectPublicKeyInfo;
-
     /// <summary>Validates and owns a canonical NIST P-256 public SubjectPublicKeyInfo.</summary>
     public NativeSigningKeyInfo(ProviderId providerId, KeyId keyId, ReadOnlySpan<byte> subjectPublicKeyInfo)
     {
@@ -17,20 +14,9 @@ public sealed class NativeSigningKeyInfo
             throw new ArgumentException("Defined provider/key identities and a bounded public key are required.");
         }
 
-        using ECDsa publicKey = ECDsa.Create();
-        publicKey.ImportSubjectPublicKeyInfo(subjectPublicKeyInfo, out int bytesRead);
-        ECParameters parameters = publicKey.ExportParameters(false);
-        if (bytesRead != subjectPublicKeyInfo.Length ||
-            publicKey.KeySize != 256 ||
-            !string.Equals(parameters.Curve.Oid.Value, NistP256Oid, StringComparison.Ordinal) ||
-            !publicKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(subjectPublicKeyInfo))
-        {
-            throw new CryptographicException("Expected a canonical ECDSA NIST P-256 public key.");
-        }
-
+        PublicKey = new P256PublicKey(subjectPublicKeyInfo);
         ProviderId = providerId;
         KeyId = keyId;
-        _subjectPublicKeyInfo = subjectPublicKeyInfo.ToArray();
     }
 
     /// <summary>Stable owning provider identity, not a runtime alias.</summary>
@@ -39,6 +25,9 @@ public sealed class NativeSigningKeyInfo
     /// <summary>Exact application-owned key identity within ProviderId.</summary>
     public KeyId KeyId { get; }
 
+    /// <summary>Gets the immutable public-only key and its SPKI fingerprint.</summary>
+    public P256PublicKey PublicKey { get; }
+
     /// <summary>Exports only the public X.509 SubjectPublicKeyInfo.</summary>
-    public byte[] ExportSubjectPublicKeyInfo() => (byte[])_subjectPublicKeyInfo.Clone();
+    public byte[] ExportSubjectPublicKeyInfo() => PublicKey.ExportSubjectPublicKeyInfo();
 }

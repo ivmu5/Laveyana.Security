@@ -1,6 +1,6 @@
 # IPC identity foundation — handoff
 
-**Status: partial implementation / NO-GO for production trusted IPC.** Base master: `a72e3c132df92d081bb92ea88c2ba4d428ae329d`. Code commit: `00c6af3aaf8bf3f482fc6fdb66fdf0693bb30ce0`. Project version stays `1.2610.0-alpha.3`; no release, no package publication, no master merge. Latest GitHub pre-release at inspection: `v1.2610.0-alpha.3`.
+**Status: partial implementation / NO-GO for production trusted IPC.** Base master: `a72e3c132df92d081bb92ea88c2ba4d428ae329d`. Initial identity code commit: `00c6af3aaf8bf3f482fc6fdb66fdf0693bb30ce0`; trust lifecycle commit: `fcf39313ce70848697f51851db40c2c5df7655b8`; subsequent clock hardening is included with this handoff in the same branch. Project version stays `1.2610.0-alpha.3`; no release, no package publication, no master merge. Latest GitHub pre-release at inspection: `v1.2610.0-alpha.3`.
 
 ## R01–R06 evidence and limits
 
@@ -9,9 +9,9 @@
 | R01: inventory | Source inspection of existing key/identity contracts, native signer, assembly boundaries and current audit documentation; not a complete independent audit. |
 | R02: hardening | Fixed validation-before-copy in native public key information by validating the owned SPKI snapshot. No demonstrated persistent storage defect closure; SA-03/04/08 remain OPEN. |
 | R03: identity | New public-only P-256 representation, SPKI fingerprint and verification; existing native provider APIs remain. Installation key persistence, atomic creation, rotation and reset are not implemented by this patch. |
-| R04: trust | Immutable binding and exact pin predicate; no authoritative persistence, provisioning UI, durable revocation, clock policy or rollback-safe trust root. |
+| R04: trust | Immutable binding, exact pin predicate and explicit bounded volatile trust lifecycle (registration, rotation, revocation, current-pin lookup, observed clock regression rejection). No authoritative persistence, provisioning UI, durable revocation or rollback-safe trust root. |
 | R05: IPC | BLOCKED: no SslStream credential provider, certificate role validation or mTLS with native non-exportable keys demonstrated. |
-| R06: tests | Added NUnit test cases for malformed input, immutable snapshot, signatures, key/identity mismatch, time and revocation. Not executed locally: .NET SDK unavailable; GitHub PR CI required. No real two-process or hardware run. |
+| R06: tests | Added NUnit test cases for malformed input, immutable snapshot, signatures, key/identity mismatch, time, explicit enrollment, duplicate/reused keys, revocation, competing rotations and backward clock steps. Not executed locally: .NET SDK unavailable; GitHub PR CI required. No real two-process or hardware run. |
 
 ## API and mapping
 
@@ -19,6 +19,17 @@
 - `NativeSigningKeyInfo.PublicKey` exposes the same immutable object. Existing constructor, ProviderId, KeyId and SPKI export are preserved. Native signing service remains unversioned; it does not automatically implement the exact versioned executor.
 - `Laveyana.Security.Identity.InstallationTrustBinding(string componentId, Guid installationId, KeyReference keyReference, P256PublicKey publicKey, DateTimeOffset notBefore, DateTimeOffset expiresAt, bool isRevoked)`. `MatchesPin(string?, Guid, KeyReference, P256PublicKey?, DateTimeOffset)` checks exact identity/key, inclusive start/exclusive expiry, and snapshot revocation. It consumes no TLS stream and issues no verified identity or authorization grant.
 - Component string validation is provisional: ASCII lowercase letters/digits, dot-separated nonempty segments, 1–128 characters; align with Registry's canonical parser at integration. Installation GUID is distinct from process-instance GUID; no process-instance identifier is added here. KeyReference is existing ProviderId / KeyId / positive long KeyVersion (use canonical ToString/Parse); never infer a version from a native KeyId. No new dependencies or wire protocol.
+
+## Volatile trust lifecycle (test/pilot only)
+
+`Laveyana.Security.Identity.VolatileInstallationTrustStore(int maximumKeyHistory = 4096, TimeProvider? clock = null)` starts empty; history bound 1–65536. Public methods:
+
+- `TryRegister(InstallationTrustBinding binding, string confirmedFingerprint)`: explicit trusted-local provisioning only; the independently confirmed lowercase fingerprint must match. Reject revoked, future/expired, previously used installation, exact key reference or fingerprint.
+- `TryRotate(KeyReference expectedReference, InstallationTrustBinding replacement, string confirmedFingerprint)`: atomically compares the expected active valid key, requires same installation/component/provider/logical key, strictly increasing version and fresh confirmed public material. No implicit recovery.
+- `TryRevoke(string componentId, Guid installationId, KeyReference expectedReference)`: idempotent exact-current revocation even after expiry or budget exhaustion. Retains tombstones and history for the instance lifetime.
+- `MatchesCurrentPin(string? componentId, Guid installationId, KeyReference reference, P256PublicKey? publicKey)`: point-in-time current pin lookup. False denies; true is not TLS possession proof or authorization. All methods synchronize on a single instance lock.
+
+The clock is read from the configured TimeProvider; observed backward steps deny checks and registration/rotation until the clock reaches the last observed time. Revocation does not require the clock. This is not a secure time source; history and time watermark disappear on restart. Never automatically reconstruct trust from remote claims. An independently verified local caller is responsible for the confirmation, not the fingerprint comparison itself. There is no DI default, durable provider, session lease, event or invalidation mechanism. Store full is a denial, not eviction. Native unversioned keys need a reviewed exact-version adapter before this rotation model can be used. No new package dependencies.
 
 ## Integration and threat model
 

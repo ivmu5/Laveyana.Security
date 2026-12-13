@@ -84,7 +84,7 @@ This example is not a key-management or authentication protocol. For managed key
 
 ## Local IPC identity foundation (experimental)
 
-`P256PublicKey` validates public DER SPKI and exposes its SHA-256 fingerprint; `InstallationTrustBinding` compares an explicitly provisioned pin snapshot. Neither API establishes authenticated process identity or supplies a production trust store or TLS credential provider. See [IPC handoff](docs/integration/HANDOFF.md). Phase 27 remains NO-GO.
+`P256PublicKey` validates public DER SPKI and exposes its SHA-256 fingerprint; `InstallationTrustBinding` compares an explicitly provisioned pin snapshot. The explicitly instantiated `VolatileInstallationTrustStore` supports bounded process-local enrollment, rotation and revocation for tests/pilots. These APIs do not establish authenticated process identity or supply a production trust store or TLS credential provider. See [IPC handoff](docs/integration/HANDOFF.md). Phase 27 remains NO-GO.
 
 ## Verification
 

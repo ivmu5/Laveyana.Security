@@ -78,6 +78,22 @@ public sealed class VolatileInstallationTrustStoreTests
         Assert.That(Matches(store, first), Is.False);
     }
 
+    /// <summary>An observed backward clock step must not resurrect an expired pin.</summary>
+    [Test]
+    public void ClockRegressionCannotResurrectExpiredPin()
+    {
+        TestClock clock = new(Start);
+        VolatileInstallationTrustStore store = new(clock: clock);
+        InstallationTrustBinding first = Create();
+        Assert.That(Register(store, first), Is.True);
+        clock.Now = first.ExpiresAt;
+        Assert.That(Matches(store, first), Is.False);
+        clock.Now = Start;
+        Assert.That(Matches(store, first), Is.False);
+        Assert.That(Register(store, Create()), Is.False);
+        Assert.That(store.TryRevoke(Component, first.InstallationId, first.KeyReference), Is.True);
+    }
+
     /// <summary>Competing rotations against one expected key cannot both succeed.</summary>
     [Test]
     public async Task CompetingRotationsHaveOneWinner()

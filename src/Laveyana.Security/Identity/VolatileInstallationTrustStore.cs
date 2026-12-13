@@ -19,6 +19,7 @@ public sealed class VolatileInstallationTrustStore
     private readonly HashSet<string> _usedFingerprints = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
     private readonly int _maximumKeyHistory;
+    private DateTimeOffset _latestObservedTime = DateTimeOffset.MinValue;
 
     /// <summary>Creates an initially empty store with a bounded lifetime key history.</summary>
     /// <param name="maximumKeyHistory">Maximum number of distinct keys accepted, including retired and revoked keys.</param>
@@ -42,8 +43,8 @@ public sealed class VolatileInstallationTrustStore
         ArgumentNullException.ThrowIfNull(binding);
         lock (_sync)
         {
-            DateTimeOffset now = _clock.GetUtcNow();
-            if (_bindings.ContainsKey(binding.InstallationId) ||
+            if (!TryReadClock(out DateTimeOffset now) ||
+                _bindings.ContainsKey(binding.InstallationId) ||
                 !CanAccept(binding, confirmedFingerprint, now))
             {
                 return false;
@@ -65,8 +66,8 @@ public sealed class VolatileInstallationTrustStore
         ArgumentNullException.ThrowIfNull(replacement);
         lock (_sync)
         {
-            DateTimeOffset now = _clock.GetUtcNow();
-            if (!_bindings.TryGetValue(replacement.InstallationId, out InstallationTrustBinding? current) ||
+            if (!TryReadClock(out DateTimeOffset now) ||
+                !_bindings.TryGetValue(replacement.InstallationId, out InstallationTrustBinding? current) ||
                 current.KeyReference != expectedReference ||
                 !current.MatchesPin(replacement.ComponentId, replacement.InstallationId,
                     expectedReference, current.PublicKey, now) ||
@@ -112,15 +113,31 @@ public sealed class VolatileInstallationTrustStore
     /// <summary>Checks the latest pin under the store lock using the store's clock.</summary>
     /// <remarks>Returns false for unknown, revoked, expired or mismatched identities.
     /// A true result is a point-in-time pin match only, not a session lease or authentication proof.
-    /// Clock errors propagate and must be treated as denial by the caller.</remarks>
+    /// Observed backward clock steps return false until time catches up. Clock errors propagate
+    /// and must be treated as denial by the caller.</remarks>
     public bool MatchesCurrentPin(string? componentId, Guid installationId, KeyReference reference,
         P256PublicKey? publicKey)
     {
         lock (_sync)
         {
-            return _bindings.TryGetValue(installationId, out InstallationTrustBinding? binding) &&
-                binding.MatchesPin(componentId, installationId, reference, publicKey, _clock.GetUtcNow());
+            return TryReadClock(out DateTimeOffset now) &&
+                _bindings.TryGetValue(installationId, out InstallationTrustBinding? binding) &&
+                binding.MatchesPin(componentId, installationId, reference, publicKey, now);
         }
+    }
+
+    // Reject observed backward clock steps within this process. This is not a trusted
+    // persistent time authority and cannot detect changes before the first observation.
+    private bool TryReadClock(out DateTimeOffset now)
+    {
+        now = _clock.GetUtcNow();
+        if (now < _latestObservedTime)
+        {
+            return false;
+        }
+
+        _latestObservedTime = now;
+        return true;
     }
 
     private bool CanAccept(InstallationTrustBinding binding, string confirmedFingerprint, DateTimeOffset now) =>

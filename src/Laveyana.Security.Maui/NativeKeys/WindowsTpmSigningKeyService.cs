@@ -138,7 +138,7 @@ public sealed class WindowsTpmSigningKeyService : INativeSigningKeyService
     private static void ValidateKey(CngKey key, string expectedName)
     {
         if (!string.Equals(key.Algorithm.Algorithm, CngAlgorithm.ECDsaP256.Algorithm, StringComparison.Ordinal) ||
-            !string.Equals(key.Provider.Provider, CngProvider.MicrosoftPlatformCryptoProvider.Provider,
+            !string.Equals(key.Provider?.Provider, CngProvider.MicrosoftPlatformCryptoProvider.Provider,
                 StringComparison.Ordinal) ||
             !string.Equals(key.KeyName, expectedName, StringComparison.Ordinal) ||
             key.IsMachineKey || key.IsEphemeral ||

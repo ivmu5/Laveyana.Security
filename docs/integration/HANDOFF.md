@@ -72,6 +72,10 @@ The existing WindowsTpmSigningKeyService now checks the actual CNG key on creati
 
 Initial TLS CI run 49102294273 passed Ubuntu, Android/Apple compilation and source/docs, but Windows unit tests failed with AuthenticationException (platform does not support ephemeral keys / SEC_E_NO_CREDENTIALS). The test-only leaf certificate factory now reimports disposable credentials on Windows with DefaultKeySet, without PersistKeySet, and zeros the intermediate PFX bytes. Linux keeps ephemeral credentials. No production API or authentication policy was weakened. Re-run required; hardware-backed certificate compatibility remains unproven.
 
+## CI finding: nullable CNG provider
+
+Run 49102685563 failed Android and Apple compilation at WindowsTpmSigningKeyService.cs:141 (CS8602: CngKey.Provider is nullable). The policy comparison now rejects null provider metadata rather than dereferencing it. No nullable suppression or policy relaxation. The Windows TLS fixture fix remains unverified because native compilation blocked the required build/test jobs in this run.
+
 ## Verification to run
 
 Run repository structural checks, locked restore, Release build and all NUnit tests on Windows/Linux, and native compilation where required by existing CI. Real TPM/Android/Apple acceptance and real separate-process TLS tests must be reported separately. See [known limitations](../audit/Laveyana.Security.KnownLimitations.md) and [native signing device acceptance](../maui/NativeSigningDeviceAcceptance.md).

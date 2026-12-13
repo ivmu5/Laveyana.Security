@@ -70,6 +70,10 @@ IPC может независимо тестироваться с однораз
 
 Первоначальный TLS CI run 49102294273 успешно прошёл Ubuntu, Android/Apple compile и source/docs, но Windows unit tests завершились AuthenticationException (platform does not support ephemeral keys / SEC_E_NO_CREDENTIALS). Тестовая фабрика теперь повторно импортирует одноразовые сертификаты на Windows с DefaultKeySet без PersistKeySet и обнуляет промежуточный PFX. Linux оставляет временные ключи в памяти. Production API и политика проверки TLS не ослаблены. Требуется повторный прогон; аппаратная совместимость не доказана.
 
+## Результат CI: nullable CNG provider
+
+Run 49102685563 упал при компиляции Android и Apple на WindowsTpmSigningKeyService.cs:141 (CS8602: CngKey.Provider допускает null). Сравнение политики теперь отклоняет отсутствующего провайдера вместо разыменования. Нет подавления nullable или ослабления политики. Исправление Windows TLS fixture ещё не проверено, поскольку native compile заблокировала обязательные тесты.
+
 ## Проверки
 
 Запустить структурные проверки, locked restore, Release build и NUnit Windows/Linux, native compile по существующим правилам CI. Фактические аппаратные и двухпроцессные TLS-тесты фиксировать отдельно. См. [ограничения](../audit/Laveyana.Security.KnownLimitations.ru.md) и [приёмку нативной подписи](../maui/NativeSigningDeviceAcceptance.ru.md).

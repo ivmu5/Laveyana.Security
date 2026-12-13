@@ -98,6 +98,10 @@ Run 49102928412 passed Ubuntu, Android and Apple compilation, and source/docs. W
 
 Two additional NUnit tests cover pending/confirmed activation, wrong fingerprint, missing native key, revoke/replay, stale rotation, and cross-installation logical key reuse. Test-only journal and signer; no hardware acceptance.
 
+## CI finding: separate-process Windows fixture export
+
+Run 49103347827 passed source/docs, Android/Apple compilation, Ubuntu and Windows unit tests. Windows integration failed only at StartWorker exporting the disposable client PFX: "Key not valid for use in specified state" (140 passed, 29 skipped, 1 failed). The client is not used as a TLS credential in the parent, so its original generated fixture is now transferred once before Windows temporary key-container import. Only the server is reimported in the parent; the worker imports its client fixture without Exportable or PersistKeySet. No native key export policy or production behavior is changed. Verification pending.
+
 ## Verification to run
 
 Run repository structural checks, locked restore, Release build and all NUnit tests on Windows/Linux, and native compilation where required by existing CI. Real TPM/Android/Apple acceptance and real separate-process TLS tests must be reported separately. See [known limitations](../audit/Laveyana.Security.KnownLimitations.md) and [native signing device acceptance](../maui/NativeSigningDeviceAcceptance.md).

@@ -211,7 +211,10 @@ internal sealed class PinnedTlsProcessTests
         using X509Certificate2 publicCertificate = request.Create(root, DateTimeOffset.UtcNow.AddHours(-1),
             DateTimeOffset.UtcNow.AddHours(1), RandomNumberGenerator.GetBytes(16));
         X509Certificate2 certificate = publicCertificate.CopyWithPrivateKey(key);
-        if (!OperatingSystem.IsWindows())
+        // Only the server uses its private key for TLS in this process.
+        // Leave the disposable client fixture exportable until StartWorker transfers it;
+        // the worker itself imports a temporary non-exportable Windows credential.
+        if (!OperatingSystem.IsWindows() || !server)
         {
             return certificate;
         }

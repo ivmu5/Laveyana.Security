@@ -96,6 +96,10 @@ Run 49102928412 прошёл Ubuntu, Android/Apple compile и source/docs. Windo
 
 Два дополнительных NUnit-теста проверяют активацию pending/confirmed, неправильный fingerprint, отсутствующий нативный ключ, отзыв/replay, устаревшую ротацию и повторное использование логического ключа между установками. Тестовые journal и signer, не аппаратная приёмка.
 
+## Результат CI: экспорт тестового сертификата отдельного процесса
+
+Run 49103347827 прошёл source/docs, Android/Apple compile, Ubuntu и Windows unit tests. Windows integration упал только при экспорте одноразового клиентского PFX в StartWorker: "Key not valid for use in specified state" (140 passed, 29 skipped, 1 failed). Клиентский сертификат не используется для TLS в родительском процессе, поэтому исходный одноразовый fixture теперь передаётся однократно до импорта во временный Windows key container. Родитель импортирует только серверный сертификат; worker импортирует клиентский без Exportable или PersistKeySet. Политика экспорта нативных ключей и production-поведение не изменены. Проверка ожидается.
+
 ## Проверки
 
 Запустить структурные проверки, locked restore, Release build и NUnit Windows/Linux, native compile по существующим правилам CI. Фактические аппаратные и двухпроцессные TLS-тесты фиксировать отдельно. См. [ограничения](../audit/Laveyana.Security.KnownLimitations.ru.md) и [приёмку нативной подписи](../maui/NativeSigningDeviceAcceptance.ru.md).

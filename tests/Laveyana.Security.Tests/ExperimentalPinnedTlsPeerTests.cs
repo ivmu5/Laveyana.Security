@@ -48,9 +48,12 @@ public sealed class ExperimentalPinnedTlsPeerTests
         Assert.That(serverTls.IsMutuallyAuthenticated && clientTls.IsMutuallyAuthenticated, Is.True);
         Assert.That(serverTls.IsEncrypted && clientTls.IsEncrypted, Is.True);
         byte[] expected = "disposable test message"u8.ToArray();
-        await clientTls.WriteAsync(expected, timeout.Token);
         byte[] received = new byte[expected.Length];
-        await serverTls.ReadExactlyAsync(received, timeout.Token);
+        // Named pipes can block writes until the peer consumes buffered bytes.
+        // Start both directions of this exchange before awaiting either operation.
+        Task receive = serverTls.ReadExactlyAsync(received, timeout.Token).AsTask();
+        Task send = clientTls.WriteAsync(expected.AsMemory(), timeout.Token).AsTask();
+        await Task.WhenAll(receive, send);
         Assert.That(received, Is.EqualTo(expected));
         Assert.That(serverPeer.MatchesCurrentClientCertificate(serverTls.RemoteCertificate as X509Certificate2), Is.True);
         Assert.That(store.TryRevoke(client.ComponentId, client.InstallationId, client.KeyReference), Is.True);

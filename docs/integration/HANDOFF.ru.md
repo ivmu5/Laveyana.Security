@@ -84,6 +84,10 @@ Run 49102685563 упал при компиляции Android и Apple на Windo
 
 Контрактные тесты проверяют одноразовое создание, неопределённый исход, несовпадение fingerprint, конфликт CAS, другого провайдера и терминальные переходы с тестовыми реализациями в памяти. Это не приёмка постоянного журнала. CI ожидается.
 
+## Результат CI: Windows pipe write timeout
+
+Run 49102928412 прошёл Ubuntu, Android/Apple compile и source/docs. Windows unit tests дошли до обмена данными TLS, но получили OperationCanceledException в PipeStream write через 30 секунд: 389 passed, 1 skipped, 1 failed. Тест теперь запускает чтение и запись параллельно вместо ожидания записи до начала чтения. Это исправление предполагаемого pipe backpressure; подтверждение ожидается. Политика TLS и утверждения теста сохранены.
+
 ## Проверки
 
 Запустить структурные проверки, locked restore, Release build и NUnit Windows/Linux, native compile по существующим правилам CI. Фактические аппаратные и двухпроцессные TLS-тесты фиксировать отдельно. См. [ограничения](../audit/Laveyana.Security.KnownLimitations.ru.md) и [приёмку нативной подписи](../maui/NativeSigningDeviceAcceptance.ru.md).

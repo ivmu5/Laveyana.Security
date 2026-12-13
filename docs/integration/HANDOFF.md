@@ -86,6 +86,10 @@ Run 49102685563 failed Android and Apple compilation at WindowsTpmSigningKeyServ
 
 Contract tests exercise one-shot creation, uncertain recovery, confirmation mismatch, CAS conflict, wrong provider and terminal state transitions with test-only memory doubles. These do not qualify a persistent journal. CI pending.
 
+## CI finding: Windows pipe write timeout
+
+Run 49102928412 passed Ubuntu, Android and Apple compilation, and source/docs. Windows unit tests reached the TLS data exchange but failed with OperationCanceledException in PipeStream write after 30 seconds; 389 passed, 1 skipped, 1 failed. The same-process test now starts reading and writing concurrently instead of awaiting the write before reading. This targets pipe backpressure; verification is pending. No TLS policy or test assertion was removed.
+
 ## Verification to run
 
 Run repository structural checks, locked restore, Release build and all NUnit tests on Windows/Linux, and native compilation where required by existing CI. Real TPM/Android/Apple acceptance and real separate-process TLS tests must be reported separately. See [known limitations](../audit/Laveyana.Security.KnownLimitations.md) and [native signing device acceptance](../maui/NativeSigningDeviceAcceptance.md).

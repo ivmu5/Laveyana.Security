@@ -55,6 +55,10 @@ IPC may independently test with disposable test credentials in isolated test cod
 
 The existing WindowsTpmSigningKeyService now checks the actual CNG key on creation and every reopen, including exact expected name, Microsoft Platform Crypto Provider, ECDSA P-256, current-user persisted scope, CngExportPolicies.None and signing-only usage. An unsupported or incompatible key fails closed. A failure during creation can leave a named key requiring reconciliation; no automatic deletion, overwrite or weaker provider fallback is introduced. This is policy verification, not hardware attestation. The opt-in TPM test now also checks stable public fingerprint and attempts a private export of a disposable test key; unexpected exported bytes are zeroed and the test fails. Actual hardware remains unverified.
 
+## CI finding: Windows Schannel
+
+Initial TLS CI run 49102294273 passed Ubuntu, Android/Apple compilation and source/docs, but Windows unit tests failed with AuthenticationException (platform does not support ephemeral keys / SEC_E_NO_CREDENTIALS). The test-only leaf certificate factory now reimports disposable credentials on Windows with DefaultKeySet, without PersistKeySet, and zeros the intermediate PFX bytes. Linux keeps ephemeral credentials. No production API or authentication policy was weakened. Re-run required; hardware-backed certificate compatibility remains unproven.
+
 ## Verification to run
 
 Run repository structural checks, locked restore, Release build and all NUnit tests on Windows/Linux, and native compilation where required by existing CI. Real TPM/Android/Apple acceptance and real separate-process TLS tests must be reported separately. See [known limitations](../audit/Laveyana.Security.KnownLimitations.md) and [native signing device acceptance](../maui/NativeSigningDeviceAcceptance.md).

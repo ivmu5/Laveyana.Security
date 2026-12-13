@@ -53,6 +53,10 @@ IPC может независимо тестироваться с однораз
 
 Существующий WindowsTpmSigningKeyService проверяет фактические свойства CNG при создании и каждом открытии: точное имя, Microsoft Platform Crypto Provider, ECDSA P-256, постоянный ключ текущего пользователя, CngExportPolicies.None и signing-only. Несовместимый ключ приводит к отказу. Ошибка создания может оставить именованный ключ, требующий сверки; автоматического удаления, перезаписи или fallback нет. Это проверка политики, а не аппаратная аттестация. Opt-in TPM тест дополнен проверкой стабильного fingerprint и попыткой экспорта закрытой части одноразового тестового ключа: неожиданный экспорт обнуляется и тест завершается ошибкой. Реальное оборудование ещё не проверено.
 
+## Результат CI: Windows Schannel
+
+Первоначальный TLS CI run 49102294273 успешно прошёл Ubuntu, Android/Apple compile и source/docs, но Windows unit tests завершились AuthenticationException (platform does not support ephemeral keys / SEC_E_NO_CREDENTIALS). Тестовая фабрика теперь повторно импортирует одноразовые сертификаты на Windows с DefaultKeySet без PersistKeySet и обнуляет промежуточный PFX. Linux оставляет временные ключи в памяти. Production API и политика проверки TLS не ослаблены. Требуется повторный прогон; аппаратная совместимость не доказана.
+
 ## Проверки
 
 Запустить структурные проверки, locked restore, Release build и NUnit Windows/Linux, native compile по существующим правилам CI. Фактические аппаратные и двухпроцессные TLS-тесты фиксировать отдельно. См. [ограничения](../audit/Laveyana.Security.KnownLimitations.ru.md) и [приёмку нативной подписи](../maui/NativeSigningDeviceAcceptance.ru.md).

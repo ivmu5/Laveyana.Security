@@ -210,7 +210,27 @@ internal sealed class PinnedTlsProcessTests
 
         using X509Certificate2 publicCertificate = request.Create(root, DateTimeOffset.UtcNow.AddHours(-1),
             DateTimeOffset.UtcNow.AddHours(1), RandomNumberGenerator.GetBytes(16));
-        return publicCertificate.CopyWithPrivateKey(key);
+        X509Certificate2 certificate = publicCertificate.CopyWithPrivateKey(key);
+        if (!OperatingSystem.IsWindows())
+        {
+            return certificate;
+        }
+
+        // Schannel rejects ephemeral private key handles. Import only this disposable
+        // test fixture into a temporary user key container; never request PersistKeySet.
+        using (certificate)
+        {
+            const string password = FixturePassword;
+            byte[] pfx = certificate.Export(X509ContentType.Pkcs12, password);
+            try
+            {
+                return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.DefaultKeySet);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(pfx);
+            }
+        }
     }
 
     private static InstallationTrustBinding Bind(string component, X509Certificate2 certificate) =>

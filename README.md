@@ -82,6 +82,10 @@ This example is not a key-management or authentication protocol. For managed key
 
 </details>
 
+## Local IPC identity foundation (experimental)
+
+`P256PublicKey` validates public DER SPKI and exposes its SHA-256 fingerprint; `InstallationTrustBinding` compares an explicitly provisioned pin snapshot. The explicitly instantiated `VolatileInstallationTrustStore` supports bounded process-local enrollment, rotation and revocation for tests/pilots. `ExperimentalPinnedTlsPeer` additionally creates standard SslStream options for disposable, explicitly provisioned test credentials and checks current pins. No production trust store or native TLS credential provider is supplied. See [IPC handoff](docs/integration/HANDOFF.md). Phase 27 remains NO-GO.
+
 ## Verification
 
 The repository includes live GitHub Actions workflows. Required PR and post-merge checks validate source, Linux and Windows; conditional Android/Apple compilation is now a prerequisite of the required `Source & docs` check when native dependencies change. Standalone platform workflows are manually dispatched. The first-of-month/manual extended regression policy is unchanged.

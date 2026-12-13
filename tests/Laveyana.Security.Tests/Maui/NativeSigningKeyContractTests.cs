@@ -76,6 +76,20 @@ public sealed class NativeSigningKeyContractTests
             Assert.That(found!.ProviderId, Is.EqualTo(providerId));
             Assert.That(found.KeyId, Is.EqualTo(keyId));
             Assert.That(createdInfo.ProviderId, Is.EqualTo(providerId));
+            Assert.That(found.PublicKey.FingerprintSha256, Is.EqualTo(createdInfo.PublicKey.FingerprintSha256));
+            string nativeName = "Laveyana.Security.Maui.Tpm.P256.v1." +
+                providerId.Value.ToString("N") + "." + keyId.Value.ToString("N");
+            using (CngKey raw = CngKey.Open(nativeName, CngProvider.MicrosoftPlatformCryptoProvider))
+            {
+                Assert.That(raw.ExportPolicy, Is.EqualTo(CngExportPolicies.None));
+                Assert.That(raw.KeyUsage, Is.EqualTo(CngKeyUsages.Signing));
+                Assert.Throws<CryptographicException>(() =>
+                {
+                    byte[] unexpected = raw.Export(CngKeyBlobFormat.EccPrivateBlob);
+                    CryptographicOperations.ZeroMemory(unexpected);
+                });
+            }
+
             byte[] publicKey = createdInfo.ExportSubjectPublicKeyInfo();
             Assert.That(found.ExportSubjectPublicKeyInfo(), Is.EqualTo(publicKey));
 

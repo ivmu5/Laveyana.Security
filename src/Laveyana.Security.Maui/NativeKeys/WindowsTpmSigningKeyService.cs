@@ -55,6 +55,7 @@ public sealed class WindowsTpmSigningKeyService : INativeSigningKeyService
         };
 
         using CngKey key = CngKey.Create(CngAlgorithm.ECDsaP256, name, parameters);
+        ValidateKey(key, name);
         using ECDsaCng signer = new(key);
         return ValueTask.FromResult(new NativeSigningKeyInfo(ProviderId, keyId, signer.ExportSubjectPublicKeyInfo()));
     }
@@ -122,12 +123,29 @@ public sealed class WindowsTpmSigningKeyService : INativeSigningKeyService
     private static CngKey OpenRequired(string name)
     {
         CngKey key = CngKey.Open(name, CngProvider.MicrosoftPlatformCryptoProvider);
-        if (!string.Equals(key.Algorithm.Algorithm, CngAlgorithm.ECDsaP256.Algorithm, StringComparison.Ordinal))
+        try
+        {
+            ValidateKey(key, name);
+            return key;
+        }
+        catch
         {
             key.Dispose();
-            throw new CryptographicException("Stored key has an unexpected algorithm.");
+            throw;
         }
+    }
 
-        return key;
+    private static void ValidateKey(CngKey key, string expectedName)
+    {
+        if (!string.Equals(key.Algorithm.Algorithm, CngAlgorithm.ECDsaP256.Algorithm, StringComparison.Ordinal) ||
+            !string.Equals(key.Provider?.Provider, CngProvider.MicrosoftPlatformCryptoProvider.Provider,
+                StringComparison.Ordinal) ||
+            !string.Equals(key.KeyName, expectedName, StringComparison.Ordinal) ||
+            key.IsMachineKey || key.IsEphemeral ||
+            key.ExportPolicy != CngExportPolicies.None ||
+            key.KeyUsage != CngKeyUsages.Signing)
+        {
+            throw new CryptographicException("Native key does not satisfy the required TPM signing policy.");
+        }
     }
 }

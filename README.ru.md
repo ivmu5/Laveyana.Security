@@ -82,6 +82,10 @@ finally
 
 </details>
 
+## Основа локальной IPC-идентичности (экспериментально)
+
+`P256PublicKey` проверяет публичный DER SPKI и предоставляет SHA-256 fingerprint; `InstallationTrustBinding` сравнивает снимок явно provisioned pin. Явно создаваемый `VolatileInstallationTrustStore` поддерживает ограниченную регистрацию, ротацию и отзыв в памяти процесса для тестов/пилотов. `ExperimentalPinnedTlsPeer` дополнительно создаёт стандартные SslStream options для одноразовых явно provisioned тестовых сертификатов и проверяет актуальные pin. Production trust store и нативный TLS credential provider отсутствуют. См. [передачу интеграторам IPC](docs/integration/HANDOFF.ru.md). Phase 27 остаётся NO-GO.
+
 ## Проверки
 
 Репозиторий содержит действующие GitHub Actions workflows. Обязательные проверки PR и master включают исходники, Windows и Linux, а при изменении NativeKeys/зависимостей дополнительно требуют успешной Android/Apple компиляции в составе статуса `Source & docs`. Самостоятельные платформенные workflows запускаются вручную. Политика ежемесячного/ручного расширенного прогона не меняется.

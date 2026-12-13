@@ -82,6 +82,10 @@ This example is not a key-management or authentication protocol. For managed key
 
 </details>
 
+## Local IPC identity foundation (experimental)
+
+`P256PublicKey` validates public DER SPKI and exposes its SHA-256 fingerprint; `InstallationTrustBinding` compares an explicitly provisioned pin snapshot. Neither API establishes authenticated process identity or supplies a production trust store or TLS credential provider. See [IPC handoff](docs/integration/HANDOFF.md). Phase 27 remains NO-GO.
+
 ## Verification
 
 The repository includes live GitHub Actions workflows. Required PR and post-merge checks validate source, Linux and Windows; conditional Android/Apple compilation is now a prerequisite of the required `Source & docs` check when native dependencies change. Standalone platform workflows are manually dispatched. The first-of-month/manual extended regression policy is unchanged.

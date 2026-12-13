@@ -1,5 +1,6 @@
 using Laveyana.Security.Abstractions.Capabilities;
 using Laveyana.Security.Abstractions.Identifiers;
+using Laveyana.Security.Abstractions.Providers;
 
 namespace Laveyana.Security.Identity;
 
@@ -11,11 +12,12 @@ namespace Laveyana.Security.Identity;
 /// A fingerprint comparison checks the caller's confirmation, not the authority of the caller.
 /// Recheck current pins on each use; a match does not establish possession or revoke a TLS session.
 /// </remarks>
-public sealed class VolatileInstallationTrustStore
+public sealed class VolatileInstallationTrustStore : IExperimentalInstallationTrustActivation
 {
     private readonly object _sync = new();
     private readonly Dictionary<Guid, InstallationTrustBinding> _bindings = [];
     private readonly HashSet<KeyReference> _usedReferences = [];
+    private readonly HashSet<(ProviderId, KeyId)> _usedLogicalKeys = [];
     private readonly HashSet<string> _usedFingerprints = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
     private readonly int _maximumKeyHistory;
@@ -45,12 +47,14 @@ public sealed class VolatileInstallationTrustStore
         {
             if (!TryReadClock(out DateTimeOffset now) ||
                 _bindings.ContainsKey(binding.InstallationId) ||
+                _usedLogicalKeys.Contains((binding.KeyReference.ProviderId, binding.KeyReference.KeyId)) ||
                 !CanAccept(binding, confirmedFingerprint, now))
             {
                 return false;
             }
 
             Remember(binding);
+            _usedLogicalKeys.Add((binding.KeyReference.ProviderId, binding.KeyReference.KeyId));
             _bindings.Add(binding.InstallationId, binding);
             return true;
         }
@@ -83,6 +87,18 @@ public sealed class VolatileInstallationTrustStore
             _bindings[replacement.InstallationId] = replacement;
             return true;
         }
+    }
+
+    /// <inheritdoc />
+    public bool TryActivate(string componentId, Guid installationId, KeyReference reference,
+        P256PublicKey publicKey, DateTimeOffset notBefore, DateTimeOffset expiresAt,
+        string confirmedFingerprint, KeyReference? expectedReference = null)
+    {
+        InstallationTrustBinding binding = new(componentId, installationId, reference, publicKey,
+            notBefore, expiresAt, false);
+        return expectedReference is KeyReference expected
+            ? TryRotate(expected, binding, confirmedFingerprint)
+            : TryRegister(binding, confirmedFingerprint);
     }
 
     /// <summary>Revokes the exact current binding, retaining its identity and history for this store's lifetime.</summary>

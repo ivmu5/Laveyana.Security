@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Laveyana.Security.Abstractions.Identifiers;
+using Laveyana.Security.Identity;
 using Laveyana.Security.Maui.NativeKeys;
 using NUnit.Framework;
 
@@ -87,6 +88,73 @@ public sealed class NativeProvisioningTests
             reserved.Reference, reserved.NativeKeyId, 1, NativeProvisioningState.Confirmed));
     }
 
+    [Test]
+    public async Task ActivationRequiresConfirmedLiveKeyAndExplicitPin()
+    {
+        using TestService service = new();
+        NativeProvisioningRecord reserved = Reserve(service);
+        TestJournal journal = new(reserved);
+        ExperimentalNativeProvisioning provisioning = new(service, journal);
+        VolatileInstallationTrustStore store = new();
+        DateTimeOffset start = DateTimeOffset.UtcNow.AddMinutes(-1);
+        DateTimeOffset end = start.AddHours(1);
+        const string component = "com.laveyana.lavpulse";
+        NativeSigningKeyInfo info = await provisioning.CreateReservedAsync(reserved.OperationId);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await provisioning.TryActivateConfirmedAsync(
+            reserved.OperationId, component, start, end, info.PublicKey.FingerprintSha256, store));
+        await provisioning.ConfirmAsync(reserved.OperationId, info.PublicKey.FingerprintSha256);
+        Assert.That(store.MatchesCurrentPin(component, reserved.InstallationId, reserved.Reference, info.PublicKey), Is.False);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await provisioning.TryActivateConfirmedAsync(
+            reserved.OperationId, component, start, end, "wrong", store));
+        service.HideKey = true;
+        Assert.ThrowsAsync<CryptographicException>(async () => await provisioning.TryActivateConfirmedAsync(
+            reserved.OperationId, component, start, end, info.PublicKey.FingerprintSha256, store));
+        service.HideKey = false;
+        Assert.That(await provisioning.TryActivateConfirmedAsync(reserved.OperationId, component, start, end,
+            info.PublicKey.FingerprintSha256, store), Is.True);
+        Assert.That(store.MatchesCurrentPin(component, reserved.InstallationId, reserved.Reference, info.PublicKey), Is.True);
+        Assert.That(store.TryRevoke(component, reserved.InstallationId, reserved.Reference), Is.True);
+        Assert.That(await provisioning.TryActivateConfirmedAsync(reserved.OperationId, component, start, end,
+            info.PublicKey.FingerprintSha256, store), Is.False);
+    }
+
+    [Test]
+    public async Task ActivationRotatesOnlyExpectedVersionAndRejectsCrossInstallationLogicalKeyReuse()
+    {
+        using TestService service = new();
+        NativeProvisioningRecord first = Reserve(service);
+        TestJournal journal = new(first);
+        ExperimentalNativeProvisioning provisioning = new(service, journal);
+        VolatileInstallationTrustStore store = new();
+        DateTimeOffset start = DateTimeOffset.UtcNow.AddMinutes(-1);
+        DateTimeOffset end = start.AddHours(1);
+        const string component = "com.laveyana.lavpulse";
+        NativeSigningKeyInfo original = await provisioning.CreateReservedAsync(first.OperationId);
+        await provisioning.ConfirmAsync(first.OperationId, original.PublicKey.FingerprintSha256);
+        Assert.That(await provisioning.TryActivateConfirmedAsync(first.OperationId, component, start, end,
+            original.PublicKey.FingerprintSha256, store), Is.True);
+
+        // A separate reserved native ID and new material represent the next logical version.
+        service.ReplaceTestMaterial();
+        KeyReference secondReference = new(first.Reference.ProviderId, first.Reference.KeyId, new KeyVersion(2));
+        NativeProvisioningRecord second = new(Guid.NewGuid(), first.InstallationId, secondReference,
+            KeyId.New(), 1, NativeProvisioningState.Reserved);
+        TestJournal secondJournal = new(second);
+        ExperimentalNativeProvisioning rotation = new(service, secondJournal);
+        NativeSigningKeyInfo replacement = await rotation.CreateReservedAsync(second.OperationId);
+        await rotation.ConfirmAsync(second.OperationId, replacement.PublicKey.FingerprintSha256);
+        Assert.That(store.TryActivate(component, Guid.NewGuid(), secondReference, replacement.PublicKey,
+            start, end, replacement.PublicKey.FingerprintSha256), Is.False);
+        Assert.That(await rotation.TryActivateConfirmedAsync(second.OperationId, component, start, end,
+            replacement.PublicKey.FingerprintSha256, store, secondReference), Is.False);
+        Assert.That(await rotation.TryActivateConfirmedAsync(second.OperationId, component, start, end,
+            replacement.PublicKey.FingerprintSha256, store, first.Reference), Is.True);
+        Assert.That(store.MatchesCurrentPin(component, first.InstallationId, first.Reference, original.PublicKey), Is.False);
+        Assert.That(store.MatchesCurrentPin(component, second.InstallationId, secondReference, replacement.PublicKey), Is.True);
+        Assert.That(await rotation.TryActivateConfirmedAsync(second.OperationId, component, start, end,
+            replacement.PublicKey.FingerprintSha256, store, first.Reference), Is.False);
+    }
+
     private static NativeProvisioningRecord Reserve(TestService service) =>
         new(Guid.NewGuid(), Guid.NewGuid(), new KeyReference(service.ProviderId, KeyId.New(), new KeyVersion(1)),
             KeyId.New(), 1, NativeProvisioningState.Reserved);
@@ -117,12 +185,20 @@ public sealed class NativeProvisioningTests
 
     private sealed class TestService : INativeSigningKeyService, IDisposable
     {
-        private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        private ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         private NativeSigningKeyInfo? _info;
         public ProviderId ProviderId { get; } = ProviderId.New();
         internal int CreateCount { get; private set; }
         internal bool ThrowAfterCreate { get; init; }
         internal Action? OnCreate { get; set; }
+        internal bool HideKey { get; set; }
+
+        internal void ReplaceTestMaterial()
+        {
+            _key.Dispose();
+            _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            _info = null;
+        }
 
         public ValueTask<NativeSigningKeyInfo> CreateAsync(KeyId keyId, CancellationToken cancellationToken = default)
         {
@@ -139,7 +215,7 @@ public sealed class NativeProvisioningTests
         }
 
         public ValueTask<NativeSigningKeyInfo?> FindAsync(KeyId keyId, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(_info?.KeyId == keyId ? _info : null);
+            ValueTask.FromResult(!HideKey && _info?.KeyId == keyId ? _info : null);
 
         public ValueTask<byte[]> SignAsync(KeyId keyId, ReadOnlyMemory<byte> message, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
+using Laveyana.Security.Abstractions.Identifiers;
+using Laveyana.Security.Abstractions.Providers;
 
 namespace Laveyana.Security.Maui.NativeKeys;
 
 /// <summary>One-shot native creation and explicit recovery confirmation over an external journal.</summary>
 /// <remarks>Experimental orchestration only. The caller must supply a trusted, durable, rollback-protected
-/// journal and independently verify the public fingerprint. No default store, trust activation, deletion,
+/// journal and independently verify the public fingerprint. No default store, implicit trust activation, deletion,
 /// recovery fallback or production assurance is supplied. Coordinate concurrent operations externally;
 /// abandonment does not cancel native creation already in progress.</remarks>
 public sealed class ExperimentalNativeProvisioning
@@ -75,6 +77,35 @@ public sealed class ExperimentalNativeProvisioning
 
         cancellationToken.ThrowIfCancellationRequested();
         return next;
+    }
+
+    /// <summary>Explicitly activates a confirmed mapping through a test/pilot trust port.</summary>
+    /// <remarks>The component assignment, validity and fingerprint must come from trusted local
+    /// provisioning, never from a remote claim. Reopens the pinned native key before activation.
+    /// The trust port performs an atomic pin transition; this is not a transaction spanning the
+    /// native provider and journal, and does not authorize signing or establish peer possession.
+    /// The confirmed journal entry is terminal; no journal mutation or implicit activation occurs.
+    /// An exception during activation must be reconciled with the trust authority.</remarks>
+    public async ValueTask<bool> TryActivateConfirmedAsync(Guid operationId, string componentId,
+        DateTimeOffset notBefore, DateTimeOffset expiresAt, string confirmedFingerprint,
+        IExperimentalInstallationTrustActivation activation, KeyReference? expectedReference = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(activation);
+        NativeProvisioningRecord current = await RequireRecordAsync(operationId, cancellationToken)
+            .ConfigureAwait(false);
+        if (current.State != NativeProvisioningState.Confirmed || current.Binding is not NativeSigningKeyBinding binding ||
+            !string.Equals(binding.PublicKey.FingerprintSha256, confirmedFingerprint, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Activation requires the exact confirmed reservation and pin.");
+        }
+
+        PinnedNativeSigningKey pinned = new(_service, binding);
+        await pinned.ReopenAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        // Do not report cancellation after a synchronous mutation may have committed.
+        return activation.TryActivate(componentId, current.InstallationId, current.Reference,
+            binding.PublicKey, notBefore, expiresAt, confirmedFingerprint, expectedReference);
     }
 
     private async ValueTask<NativeSigningKeyInfo?> InspectAsync(NativeProvisioningRecord current,

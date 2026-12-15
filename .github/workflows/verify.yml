@@ -8,6 +8,8 @@ on:
       - master
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -37,7 +39,7 @@ jobs:
   android-native:
     name: Native Android compile
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -56,7 +58,7 @@ jobs:
   apple-native:
     name: Native Apple compile
     needs: changes
-    if: needs.changes.outputs.apple == 'true'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -82,8 +84,8 @@ jobs:
       - name: Verify required native build results
         env:
           SCOPE_RESULT: ${{ needs.changes.result }}
-          ANDROID_NEEDED: ${{ needs.changes.outputs.android }}
-          APPLE_NEEDED: ${{ needs.changes.outputs.apple }}
+          ANDROID_NEEDED: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'release' }}
+          APPLE_NEEDED: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'release' }}
           ANDROID_RESULT: ${{ needs.android-native.result }}
           APPLE_RESULT: ${{ needs.apple-native.result }}
         shell: bash
@@ -153,6 +155,7 @@ jobs:
       - name: Ensure platform tests actually passed
         run: python tools/check_trx.py --platform ${{ matrix.platform }} --results-dir artifacts/test-results
       - name: Pack six NuGet libraries (no publish)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         shell: bash
         run: |
           set -euo pipefail

@@ -1,10 +1,7 @@
 name: Extended Regression
 
-# Scheduled runs execute on the default branch only.
 # Manual runs become available once this file is merged into the default branch.
 on:
-  schedule:
-    - cron: '17 2 1 * *' # First day of each month at 02:17 UTC.
   workflow_dispatch:
 
 permissions:
